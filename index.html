@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Pickle Office · 합동 비서실</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<!-- ── 부팅 ─────────────────────────────────────────────── -->
+<div class="boot" id="boot">
+  <div class="boot-mark">P</div>
+  <p>불러오는 중…</p>
+</div>
+
+<!-- ── 1) Firebase 설정 전 ──────────────────────────────── -->
+<section class="gate" id="setup-gate" hidden>
+  <div class="gate-card">
+    <div class="gate-brand"><span class="brand-dot"></span> Pickle Office</div>
+    <h1>Firebase 설정 연결 대기 중</h1>
+    <p class="gate-desc">
+      지금 배포된 화면은 로그인 전 <b>빈 틀</b>입니다. 회사 자료나 업무 데이터는
+      이 저장소에 올라가지 않습니다.
+      <code>js/firebase-config.js</code>에 Firebase 웹 앱 설정을 넣고 다시 배포하면
+      로그인 화면이 열립니다.
+    </p>
+    <ol class="gate-steps">
+      <li>Firebase 콘솔 → 프로젝트 설정 → 내 앱(웹) 설정값 복사</li>
+      <li><code>js/firebase-config.js</code>의 빈 값에 붙여넣기</li>
+      <li>커밋 → <code>git push</code> (GitHub Pages 자동 배포)</li>
+      <li>Firebase 콘솔에서 <code>firestore.rules</code> 게시</li>
+    </ol>
+    <p class="gate-note">순서는 저장소의 <code>README.md</code>에 정리되어 있습니다.</p>
+  </div>
+</section>
+
+<!-- ── 2) 로그인 ────────────────────────────────────────── -->
+<section class="gate" id="login-gate" hidden>
+  <div class="gate-card">
+    <div class="gate-brand"><span class="brand-dot"></span> Pickle Office</div>
+    <h1>합동 비서실 로그인</h1>
+    <p class="gate-desc">허용된 계정으로 로그인해야 업무 화면이 열립니다.</p>
+
+    <form id="login-form" class="login-form" novalidate>
+      <label class="field">
+        <span>이메일</span>
+        <input type="email" id="login-email" autocomplete="username" placeholder="name@company.com" required />
+      </label>
+      <label class="field">
+        <span>비밀번호</span>
+        <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••" required />
+      </label>
+      <button type="submit" class="btn primary block" id="login-submit">로그인</button>
+      <p class="form-error" id="login-error" hidden></p>
+    </form>
+
+    <div class="or"><span>또는</span></div>
+
+    <button type="button" class="btn google block" id="login-google">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.2-2.2H12v4.2h6.5c-.1 1.1-.8 2.7-2.3 3.8l-.02.14 3.34 2.58.23.02c2.12-1.96 3.35-4.84 3.35-8.54z"/><path fill="#34A853" d="M12 24c3.06 0 5.63-1 7.5-2.74l-3.57-2.76c-.95.66-2.23 1.12-3.93 1.12-3 0-5.55-1.98-6.46-4.72l-.13.01-3.47 2.68-.05.12C3.75 21.3 7.6 24 12 24z"/><path fill="#FBBC05" d="M5.54 14.9A7.4 7.4 0 0 1 5.14 12c0-1 .18-1.98.4-2.9l-.01-.2L2.01 6.2l-.11.05A12 12 0 0 0 .63 12c0 1.93.47 3.76 1.27 5.38l3.64-2.48z"/><path fill="#EA4335" d="M12 4.76c2.13 0 3.57.92 4.39 1.69l3.2-3.13C17.62 1.42 15.06.33 12 .33 7.6.33 3.75 3.02 1.79 6.25l3.75 2.9C6.45 6.42 9 4.76 12 4.76z"/></svg>
+      Google 계정으로 로그인
+    </button>
+
+    <p class="gate-note">
+      계정은 Firebase 콘솔 → Authentication에 등록된 것만 사용할 수 있습니다.
+      접근 권한은 <code>firestore.rules</code>의 이메일 화이트리스트로 제한됩니다.
+    </p>
+  </div>
+</section>
+
+<!-- ── 3) 앱 ────────────────────────────────────────────── -->
+<div class="app" id="app" hidden>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-dot"></span> Pickle Office</div>
+    <nav class="nav" id="nav">
+      <button class="nav-item is-on" data-view="office"><span>오피스 맵</span><small>비서 현황 · 당번</small></button>
+      <button class="nav-item" data-view="meeting"><span>회의실</span><small>@지목 업무 지시</small></button>
+      <button class="nav-item" data-view="workshop"><span>작업실</span><small>문서 · 자료함</small></button>
+      <button class="nav-item" data-view="calendar"><span>캘린더</span><small>마감 · 회의 일정</small></button>
+    </nav>
+    <div class="side-foot">
+      <span class="who" id="who-email">—</span>
+      <button class="btn ghost small" id="btn-logout">로그아웃</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h2 id="view-title">오피스 맵</h2>
+        <p id="view-sub" class="muted">비서 현황과 릴레이 당번</p>
+      </div>
+      <span class="pill today" id="today-pill">—</span>
+    </header>
+
+    <div class="banner" id="app-banner" hidden></div>
+
+    <!-- 오피스 맵 -->
+    <div class="view" data-view="office" hidden>
+      <section class="panel duty-panel">
+        <div class="duty-row">
+          <div class="duty-current">
+            <span class="label">현재 당번 비서</span>
+            <strong id="duty-name">—</strong>
+            <span class="muted small" id="duty-handle"></span>
+          </div>
+          <div class="duty-next">
+            <span class="label">다음 당번</span>
+            <span id="duty-next-name">—</span>
+          </div>
+          <button class="btn primary" id="btn-rotate">다음 당번으로 교대</button>
+        </div>
+        <div class="duty-history">
+          <span class="label">교대 기록</span>
+          <ul class="history" id="duty-history-list"><li class="muted small">기록 없음</li></ul>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>오피스 맵</h3>
+            <p class="muted small">역할은 카드에서 바로 수정할 수 있습니다.</p>
+          </div>
+          <button class="btn small" id="btn-member-add">+ 멤버 추가</button>
+        </div>
+
+        <form class="member-form" id="member-form" hidden>
+          <input type="text" id="member-name" placeholder="이름 (예: 래희4)" required />
+          <input type="text" id="member-handle" placeholder="핸들 (예: @laehui44)" />
+          <select id="member-role"></select>
+          <button type="submit" class="btn primary small">추가</button>
+          <button type="button" class="btn ghost small" id="member-form-cancel">취소</button>
+        </form>
+
+        <div class="floor" id="floor"></div>
+      </section>
+    </div>
+
+    <!-- 회의실 -->
+    <div class="view" data-view="meeting" hidden>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>업무 지시</h3>
+            <p class="muted small">@로 비서를 지목하면 그 비서에게 배정됩니다.</p>
+          </div>
+        </div>
+        <div class="mention-bar" id="mention-bar"></div>
+        <form class="composer" id="meeting-form">
+          <textarea id="meeting-input" rows="3" placeholder="@햄꼬봉 이번 주 라인 케파 자료 정리해줘"></textarea>
+          <div class="composer-foot">
+            <span class="muted small" id="meeting-target-hint">대상: 전체</span>
+            <button class="btn primary" type="submit">지시 보내기</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>대화 목록</h3>
+          <div class="filters" id="meeting-filters">
+            <button class="chip is-on" data-status="all">전체</button>
+            <button class="chip" data-status="대기">대기</button>
+            <button class="chip" data-status="완료">완료</button>
+          </div>
+        </div>
+        <ul class="messages" id="meeting-list"><li class="empty">아직 대화가 없습니다.</li></ul>
+      </section>
+    </div>
+
+    <!-- 작업실 -->
+    <div class="view" data-view="workshop" hidden>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>작업실</h3>
+            <p class="muted small">분석 결과·초안을 모아 두는 문서함입니다.</p>
+          </div>
+          <button class="btn primary small" id="btn-item-new">+ 새 작업</button>
+        </div>
+
+        <form class="item-form" id="item-form" hidden>
+          <input type="hidden" id="item-id" />
+          <label class="field"><span>제목</span><input type="text" id="item-title" required placeholder="예: 12월 라인 케파 산출 초안" /></label>
+          <div class="grid-2">
+            <label class="field"><span>담당자</span><select id="item-owner"></select></label>
+            <label class="field"><span>상태</span>
+              <select id="item-status">
+                <option value="요청">요청</option>
+                <option value="작성중">작성중</option>
+                <option value="검수완료">검수완료</option>
+              </select>
+            </label>
+          </div>
+          <label class="field"><span>본문 (분석 결과 · 초안)</span><textarea id="item-body" rows="6" placeholder="여기에 내용을 붙여넣으세요."></textarea></label>
+          <label class="field"><span>참고 링크</span><input type="url" id="item-link" placeholder="https://" /></label>
+          <div class="form-foot">
+            <button type="submit" class="btn primary small">저장</button>
+            <button type="button" class="btn ghost small" id="item-form-cancel">취소</button>
+          </div>
+        </form>
+
+        <div class="filters" id="workshop-filters">
+          <button class="chip is-on" data-status="all">전체</button>
+          <button class="chip" data-status="요청">요청</button>
+          <button class="chip" data-status="작성중">작성중</button>
+          <button class="chip" data-status="검수완료">검수완료</button>
+        </div>
+      </section>
+
+      <div class="item-grid" id="workshop-list"><p class="empty">등록된 작업이 없습니다.</p></div>
+    </div>
+
+    <!-- 캘린더 -->
+    <div class="view" data-view="calendar" hidden>
+      <div class="cal-wrap">
+        <section class="panel cal-panel">
+          <div class="cal-head">
+            <button class="btn icon" id="cal-prev" aria-label="이전 달">‹</button>
+            <h3 id="cal-title">—</h3>
+            <button class="btn icon" id="cal-next" aria-label="다음 달">›</button>
+            <button class="btn ghost small" id="cal-today">오늘</button>
+          </div>
+          <div class="cal-weekdays"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+          <div class="cal-grid" id="cal-grid"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3 id="cal-day-title">—</h3>
+            <span class="muted small" id="cal-day-count"></span>
+          </div>
+          <form class="event-form" id="event-form">
+            <input type="text" id="event-title" placeholder="일정 제목 (예: 생산일보 마감)" required />
+            <input type="time" id="event-time" aria-label="시간" />
+            <button class="btn primary small" type="submit">추가</button>
+          </form>
+          <ul class="events" id="cal-events"><li class="empty">이 날의 일정이 없습니다.</li></ul>
+          <div class="panel-sub">
+            <h4>이번 달 전체 일정</h4>
+            <ul class="events compact" id="cal-month-events"></ul>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
