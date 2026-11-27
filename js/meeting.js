@@ -50,7 +50,7 @@ export function initMeeting(ctx) {
   function renderMentionBar() {
     const bar = $("#mention-bar");
     const people = ctx.members.filter((m) => !m.isRepresentative);
-    const auto = `<button class="mention auto${state.targetId === "auto" ? " is-on" : ""}" data-target="auto" title="대기 중인 지시가 가장 적은 비서에게 알아서 배정합니다">✦ 자동 분배</button>`;
+    const auto = `<button class="mention auto${state.targetId === "auto" ? " is-on" : ""}" data-target="auto" title="대기 중인 지시가 가장 적은 비서에게 알아서 배정합니다"><span class="mk">✦</span>자동 분배</button>`;
     const all = `<button class="mention${state.targetId === "all" ? " is-on" : ""}" data-target="all">@전체</button>`;
     bar.innerHTML =
       auto +
