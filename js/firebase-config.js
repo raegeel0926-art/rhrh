@@ -9,12 +9,12 @@
 // ─────────────────────────────────────────────────────────────
 
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyDdz1tv81HxcER-Zdjv8mmOcFpayLnC3JE",
+  authDomain: "pickle-office-91ed3.firebaseapp.com",
+  projectId: "pickle-office-91ed3",
+  storageBucket: "pickle-office-91ed3.firebasestorage.app",
+  messagingSenderId: "29660491852",
+  appId: "1:29660491852:web:227f0b8129af148b5704e9"
 };
 
 // 필수 값이 채워졌는지 확인합니다. 비어 있으면 로그인 화면 대신
