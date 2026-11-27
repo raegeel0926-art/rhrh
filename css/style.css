@@ -421,7 +421,7 @@ select {
 .replies {
   display: flex; flex-direction: column; gap: 8px;
   margin-top: 8px; padding-left: 14px;
-  border-left: 2px solid var(--accent-soft);
+  border-left: 3px solid #cfe7db;
 }
 .replies:empty { display: none; }
 .replies.is-empty { display: none; }
