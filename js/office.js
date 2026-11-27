@@ -15,7 +15,7 @@ const DEFAULT_DUTY_ID = "m-ham";
 
 export function initOffice(ctx) {
   const { db, fs } = ctx;
-  const state = { members: [], dutyId: null, seeded: false, history: [] };
+  const state = { members: [], dutyId: null, seeded: false, dutySeeded: false, history: [] };
 
   // ── 멤버 ────────────────────────────────────────────────
   const membersQuery = fs.query(fs.collection(db, "members"), fs.orderBy("order"));
@@ -54,11 +54,19 @@ export function initOffice(ctx) {
   }
 
   // ── 당번 ────────────────────────────────────────────────
+  const dutyRef = fs.doc(db, "office", "duty");
   const unsubDuty = fs.onSnapshot(
-    fs.doc(db, "office", "duty"),
+    dutyRef,
     (snap) => {
       state.dutyId = snap.exists() ? snap.data().currentId : null;
       renderDuty();
+      // 당번 문서가 없으면(삭제·초기 상태) 기본 비서로 한 번 만들어 둡니다.
+      if (!snap.exists() && !state.dutySeeded) {
+        state.dutySeeded = true;
+        fs.setDoc(dutyRef, { currentId: DEFAULT_DUTY_ID, updatedAt: fs.serverTimestamp() }).catch((err) =>
+          ctx.reportError(err)
+        );
+      }
     },
     (err) => ctx.reportError(err)
   );
@@ -132,10 +140,11 @@ export function initOffice(ctx) {
     const button = $("#btn-rotate");
     button.disabled = true;
     try {
-      await fs.updateDoc(fs.doc(db, "office", "duty"), {
-        currentId: to.id,
-        updatedAt: fs.serverTimestamp()
-      });
+      await fs.setDoc(
+        dutyRef,
+        { currentId: to.id, updatedAt: fs.serverTimestamp() },
+        { merge: true }
+      );
       await fs.addDoc(fs.collection(db, "dutyHistory"), {
         fromId: from ? from.id : null,
         fromName: from ? from.name : "",
@@ -237,8 +246,16 @@ export function initOffice(ctx) {
     const member = state.members.find((m) => m.id === id);
     if (!member) return;
     if (!window.confirm(`"${member.name}" 멤버를 삭제할까요?`)) return;
+    const wasOnDuty = state.dutyId === id;
     try {
       await fs.deleteDoc(fs.doc(db, "members", id));
+      if (wasOnDuty) {
+        const remaining = state.members.filter((m) => !m.isRepresentative && m.id !== id);
+        const nextDuty = remaining.sort((a, b) => (a.order || 0) - (b.order || 0))[0];
+        if (nextDuty) {
+          await fs.setDoc(dutyRef, { currentId: nextDuty.id, updatedAt: fs.serverTimestamp() }, { merge: true });
+        }
+      }
       toast("멤버를 삭제했습니다.");
     } catch (err) {
       ctx.reportError(err);
