@@ -9,8 +9,8 @@ import {
   baseName
 } from "./attach.js";
 
-// Firestore 문서 한도(1MB)에서 여유를 둔 상한
-const DOC_BUDGET = 900000;
+// Firestore 문서 한도(1,048,576바이트)에 가깝게 잡은 상한
+const DOC_BUDGET = 1000000;
 
 export function initMeeting(ctx) {
   const { db, fs } = ctx;
@@ -346,7 +346,7 @@ export function initMeeting(ctx) {
       replies
     }).length;
     if (estimate > DOC_BUDGET) {
-      toast("이 지시 문서에 담을 수 있는 용량을 넘었습니다. 새 지시로 파일을 보내 주세요.", "warn");
+      toast("이 지시 문서에 담을 수 있는 용량을 넘었습니다. 더 작은 파일로 올리거나 새 지시로 보내 주세요.", "warn");
       return;
     }
 
