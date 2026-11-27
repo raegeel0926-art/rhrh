@@ -127,6 +127,13 @@ if (!isFirebaseConfigured()) {
     const fb = await loadFirebase(firebaseConfig);
     const { auth, authApi } = fb;
 
+    // 구글 로그인을 redirect 방식으로 진행했을 때의 결과를 회수합니다. (팝업 차단 폴백)
+    authApi.getRedirectResult(auth).catch((error) => {
+      const box = $("#login-error");
+      box.textContent = describeAuthError(error);
+      box.hidden = false;
+    });
+
     authApi.onAuthStateChanged(
       auth,
       (user) => {
@@ -170,15 +177,31 @@ if (!isFirebaseConfigured()) {
       }
     });
 
-    // Google 로그인
+    // Google 로그인 (모바일에서 팝업이 차단되면 redirect로 자동 전환)
     $("#login-google").addEventListener("click", async () => {
       const errorBox = $("#login-error");
       errorBox.hidden = true;
+      const provider = new authApi.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
       try {
-        const provider = new authApi.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
         await authApi.signInWithPopup(auth, provider);
       } catch (error) {
+        const code = String((error && error.code) || "");
+        if (
+          code.includes("popup-blocked") ||
+          code.includes("operation-not-supported-in-this-environment") ||
+          code.includes("cancelled-popup-request")
+        ) {
+          // 팝업 대신 같은 창에서 로그인하고 돌아옵니다.
+          try {
+            await authApi.signInWithRedirect(auth, provider);
+            return;
+          } catch (redirectError) {
+            errorBox.textContent = describeAuthError(redirectError);
+            errorBox.hidden = false;
+            return;
+          }
+        }
         errorBox.textContent = describeAuthError(error);
         errorBox.hidden = false;
       }

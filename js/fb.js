@@ -19,6 +19,14 @@ export async function loadFirebase(config) {
   const auth = authApi.getAuth(app);
   const db = dbApi.getFirestore(app);
 
+  // 모바일 Safari/PWA에서도 새로고침 후 로그인이 유지되도록
+  // 로그인 세션을 브라우저 로컬 저장소에 보관합니다. (로그인 시도 전에 설정해야 합니다)
+  try {
+    await authApi.setPersistence(auth, authApi.browserLocalPersistence);
+  } catch (error) {
+    console.warn("로그인 유지 설정을 적용하지 못했습니다. 기본값으로 진행합니다.", error);
+  }
+
   cached = { app, auth, db, authApi, dbApi };
   return cached;
 }

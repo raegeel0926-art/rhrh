@@ -219,7 +219,7 @@ export function initMeeting(ctx) {
     <p class="file-error" hidden></p>
     <div class="file-preview" hidden></div>
     <div class="reply-form-foot">
-      <label class="check"><input type="checkbox" data-archive /> 작업실에도 보관</label>
+      <label class="archive-check"><input type="checkbox" data-archive /> 작업실에도 보관</label>
       <div class="form-foot">
         <button type="submit" class="btn primary small">답변 등록</button>
         <button type="button" class="btn ghost small" data-reply-cancel>취소</button>
