@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Pickle Office · 미리보기(임시)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app" style="display:block">
+  <main class="main" style="padding:28px">
+    <header class="topbar">
+      <div><h2>오피스 맵</h2><p class="muted">미리보기 — 실제 화면 확인용</p></div>
+      <span class="pill today">11월 27일 (금)</span>
+    </header>
+
+    <section class="panel duty-panel">
+      <div class="duty-row">
+        <div class="duty-current">
+          <span class="label">현재 당번 비서</span>
+          <div class="duty-person">
+            <div class="duty-avatar" id="duty-avatar"></div>
+            <div class="duty-names">
+              <strong id="duty-name">—</strong>
+              <span class="muted small" id="duty-handle"></span>
+            </div>
+          </div>
+        </div>
+        <div class="duty-next"><span class="label">다음 당번</span><span>래희2</span></div>
+        <button class="btn primary">다음 당번으로 교대</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><h3>오피스 맵</h3><p class="muted small">역할은 카드에서 바로 수정할 수 있습니다.</p></div></div>
+      <div class="floor" id="floor"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><h3>업무 지시</h3><p class="muted small">@로 비서를 지목하면 그 비서에게 배정됩니다.</p></div></div>
+      <div class="mention-bar" id="mention-bar">
+        <button class="mention auto is-on">✦ 자동 분배</button>
+        <button class="mention">@전체</button>
+        <button class="mention">@햄꼬봉</button>
+        <button class="mention">@래희2</button>
+        <button class="mention">@래희3</button>
+      </div>
+      <form class="composer"><textarea rows="2" placeholder="@햄꼬봉 이번 주 라인 케파 자료 정리해줘"></textarea>
+        <div class="composer-foot"><span class="muted small" id="meeting-target-hint">대상: 자동 분배 → 래희3</span><button class="btn primary" type="button">지시 보내기</button></div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h3>대화 목록</h3></div>
+      <ul class="messages" id="meeting-list"></ul>
+    </section>
+  </main>
+</div>
+<script type="module">
+import { avatarMarkup, esc } from "./js/util.js";
+
+const members = [
+  { id: "m-lee", name: "이래희", handle: "", role: "미정", isRepresentative: true, order: 0 },
+  { id: "m-ham", name: "햄꼬봉", handle: "@leelaehui8", role: "수치분석 · 엑셀 · 총괄", isRepresentative: false, order: 1 },
+  { id: "m-rae2", name: "래희2", handle: "@laehui22", role: "대외 공문 · 메일 초안", isRepresentative: false, order: 2 },
+  { id: "m-rae3", name: "래희3", handle: "@laehui39", role: "회의록 · 마감 · 검수", isRepresentative: false, order: 3 }
+];
+
+document.querySelector("#duty-avatar").innerHTML = avatarMarkup(members[1], "lg");
+document.querySelector("#duty-name").textContent = members[1].name;
+document.querySelector("#duty-handle").textContent = members[1].handle;
+
+document.querySelector("#floor").innerHTML = members.map((m) => `
+  <article class="desk${m.id === "m-ham" ? " is-duty" : ""}">
+    <div class="desk-top">
+      ${avatarMarkup(m)}
+      <div class="desk-id"><strong>${esc(m.name)}</strong><span>${esc(m.handle || "핸들 미지정")}</span></div>
+    </div>
+    <select class="role-select"><option>${esc(m.role)}</option></select>
+    <div class="desk-foot">
+      <div class="badges" style="display:flex;gap:4px;flex-wrap:wrap">
+        ${m.isRepresentative ? '<span class="badge rep">대표</span>' : ""}
+        ${m.id === "m-ham" ? '<span class="badge duty">현재 당번</span>' : ""}
+        ${!m.isRepresentative && m.id !== "m-ham" ? '<span class="badge">비서</span>' : ""}
+      </div>
+      ${m.isRepresentative ? "" : '<button class="del">✕</button>'}
+    </div>
+  </article>`).join("");
+
+document.querySelector("#meeting-list").innerHTML = [
+  { target: members[2], text: "12월 라인 케파 산출 근거 정리해서 초안으로 올려줘", status: "대기", auto: true },
+  { target: members[3], text: "고객사 회신 메일 초안 — 납기 지연 사유 포함", status: "완료", auto: false }
+].map((m) => `
+  <li class="msg">
+    <div class="msg-head">
+      ${avatarMarkup(m.target, "sm")}
+      <span class="msg-target">@${esc(m.target.name)}</span>
+      ${m.auto ? '<span class="badge auto">자동</span>' : ""}
+      <span class="status ${m.status}">${m.status}</span>
+      <span class="msg-meta">이래희 · 11월 27일 21:00</span>
+    </div>
+    <p class="msg-body">${esc(m.text)}</p>
+  </li>`).join("");
+</script>
+</body>
+</html>
