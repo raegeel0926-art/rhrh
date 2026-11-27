@@ -23,6 +23,22 @@ export function toast(message, kind = "") {
   toastTimer = setTimeout(() => { box.hidden = true; }, 2600);
 }
 
+// ── 캐릭터 프사 ─────────────────────────────────────────────
+// 핸들(@leelaehui8 등)에 해당하는 이미지가 assets/ 에 있으면 그 이미지를,
+// 없으면 이름 첫 글자를 동그란 아바타로 보여 줍니다.
+export function avatarMarkup(member, extraClass = "") {
+  const name = String((member && member.name) || "?").trim() || "?";
+  const initial = esc(name.charAt(0));
+  const handle = String((member && member.handle) || "").trim();
+  const file = handle.replace(/^@/, "");
+  const safeFile = /^[A-Za-z0-9._-]+$/.test(file) ? file : "";
+  const rep = member && member.isRepresentative ? " rep" : "";
+  const img = safeFile
+    ? `<img src="assets/${esc(safeFile)}.png" alt="" loading="lazy" onerror="this.remove()" />`
+    : "";
+  return `<div class="avatar${rep}${extraClass ? " " + extraClass : ""}"><span class="avatar-initial">${initial}</span>${img}</div>`;
+}
+
 export const pad2 = (n) => String(n).padStart(2, "0");
 
 /** 로컬 기준 YYYY-MM-DD */

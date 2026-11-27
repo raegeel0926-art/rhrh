@@ -1,9 +1,9 @@
 // 회의실 — @멘션 업무 지시와 대화 목록
-import { $, esc, toast, fmtStamp } from "./util.js";
+import { $, esc, toast, fmtStamp, avatarMarkup } from "./util.js";
 
 export function initMeeting(ctx) {
   const { db, fs } = ctx;
-  const state = { messages: [], filter: "all", targetId: "all" };
+  const state = { messages: [], filter: "all", targetId: "auto" };
 
   const query = fs.query(
     fs.collection(db, "meetingMessages"),
@@ -25,12 +25,35 @@ export function initMeeting(ctx) {
     return member ? member.name : "";
   }
 
+  function secretaryList() {
+    return ctx.members
+      .filter((m) => !m.isRepresentative)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
+  // 대기 중인 지시가 가장 적은 비서에게 알아서 배정합니다.
+  // (동률이면 오피스 순서가 빠른 비서)
+  function pickAutoAssignee() {
+    const people = secretaryList();
+    if (!people.length) return null;
+    const pending = new Map(people.map((m) => [m.id, 0]));
+    state.messages.forEach((msg) => {
+      if ((msg.status || "대기") === "완료") return;
+      if (pending.has(msg.targetId)) pending.set(msg.targetId, pending.get(msg.targetId) + 1);
+    });
+    return people.reduce((best, m) =>
+      pending.get(m.id) < pending.get(best.id) ? m : best
+    );
+  }
+
   // ── 멘션 바 ─────────────────────────────────────────────
   function renderMentionBar() {
     const bar = $("#mention-bar");
     const people = ctx.members.filter((m) => !m.isRepresentative);
+    const auto = `<button class="mention auto${state.targetId === "auto" ? " is-on" : ""}" data-target="auto" title="대기 중인 지시가 가장 적은 비서에게 알아서 배정합니다">✦ 자동 분배</button>`;
     const all = `<button class="mention${state.targetId === "all" ? " is-on" : ""}" data-target="all">@전체</button>`;
     bar.innerHTML =
+      auto +
       all +
       people
         .map(
@@ -45,6 +68,11 @@ export function initMeeting(ctx) {
 
   function updateHint() {
     const hint = $("#meeting-target-hint");
+    if (state.targetId === "auto") {
+      const pick = pickAutoAssignee();
+      hint.textContent = pick ? `대상: 자동 분배 → ${pick.name}` : "대상: 자동 분배(멤버 없음)";
+      return;
+    }
     const name = state.targetId === "all" ? "전체" : nameOf(state.targetId);
     hint.textContent = `대상: ${name || "전체"}`;
   }
@@ -54,8 +82,8 @@ export function initMeeting(ctx) {
     if (!button) return;
     state.targetId = button.dataset.target;
     const input = $("#meeting-input");
-    if (state.targetId === "all") {
-      // 전체 대상은 텍스트에 멘션을 넣지 않습니다.
+    if (state.targetId === "all" || state.targetId === "auto") {
+      // 전체·자동 분배는 텍스트에 멘션을 넣지 않습니다.
     } else {
       const token = `@${button.dataset.name} `;
       if (!input.value.includes(token.trim())) {
@@ -84,6 +112,18 @@ export function initMeeting(ctx) {
       .pop();
     if (mentioned) targetId = mentioned.id;
 
+    // 자동 분배: 멘션이 없으면 대기가 가장 적은 비서에게 배정합니다.
+    let autoAssigned = false;
+    if (targetId === "auto") {
+      const pick = pickAutoAssignee();
+      if (pick) {
+        targetId = pick.id;
+        autoAssigned = true;
+      } else {
+        targetId = "all";
+      }
+    }
+
     const submit = event.target.querySelector('button[type="submit"]');
     submit.disabled = true;
     try {
@@ -92,12 +132,13 @@ export function initMeeting(ctx) {
         targetId: targetId === "all" ? "all" : targetId,
         targetName: targetId === "all" ? "전체" : nameOf(targetId),
         status: "대기",
+        autoAssigned,
         authorEmail: ctx.user.email || "",
         authorName: ctx.members.find((m) => m.isRepresentative)?.name || (ctx.user.email || "직원"),
         createdAt: fs.serverTimestamp()
       });
       input.value = "";
-      state.targetId = "all";
+      state.targetId = "auto";
       renderMentionBar();
       scrollToBottom();
     } catch (err) {
@@ -133,11 +174,14 @@ export function initMeeting(ctx) {
       .map((m) => {
         const done = (m.status || "대기") === "완료";
         const target = m.targetName || (m.targetId === "all" ? "전체" : nameOf(m.targetId) || "전체");
+        const targetMember = ctx.members.find((mm) => mm.id === m.targetId);
         const next = done ? "대기" : "완료";
         return `
           <li class="msg${done ? " is-done" : ""}" data-id="${esc(m.id)}">
             <div class="msg-head">
+              ${targetMember ? avatarMarkup(targetMember, "sm") : ""}
               <span class="msg-target">@${esc(target)}</span>
+              ${m.autoAssigned ? '<span class="badge auto">자동</span>' : ""}
               <span class="status ${esc(m.status || "대기")}">${esc(m.status || "대기")}</span>
               <span class="msg-meta">${esc(m.authorName || m.authorEmail || "")} · ${esc(fmtStamp(m.createdAt))}</span>
             </div>

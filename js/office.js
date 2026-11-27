@@ -1,14 +1,23 @@
 // 오피스 맵 & 비서 현황 · 릴레이 당번
-import { $, esc, toast, fmtStamp } from "./util.js";
+import { $, esc, toast, fmtStamp, avatarMarkup } from "./util.js";
 
-export const ROLE_OPTIONS = ["미정", "자료조사", "수치분석", "문서작성", "검수"];
+export const ROLE_OPTIONS = [
+  "미정",
+  "수치분석 · 엑셀 · 총괄",
+  "대외 공문 · 메일 초안",
+  "회의록 · 마감 · 검수",
+  "자료조사",
+  "수치분석",
+  "문서작성",
+  "검수"
+];
 
 // 기본 멤버 카드 (업무 데이터가 아닌 화면 기본값입니다. 역량·역할은 화면에서 수정)
 const DEFAULT_MEMBERS = [
   { id: "m-lee", name: "이래희", handle: "", role: "미정", isRepresentative: true, order: 0 },
-  { id: "m-ham", name: "햄꼬봉", handle: "@leelaehui8", role: "미정", isRepresentative: false, order: 1 },
-  { id: "m-rae2", name: "래희2", handle: "@laehui22", role: "미정", isRepresentative: false, order: 2 },
-  { id: "m-rae3", name: "래희3", handle: "@laehui39", role: "미정", isRepresentative: false, order: 3 }
+  { id: "m-ham", name: "햄꼬봉", handle: "@leelaehui8", role: "수치분석 · 엑셀 · 총괄", isRepresentative: false, order: 1 },
+  { id: "m-rae2", name: "래희2", handle: "@laehui22", role: "대외 공문 · 메일 초안", isRepresentative: false, order: 2 },
+  { id: "m-rae3", name: "래희3", handle: "@laehui39", role: "회의록 · 마감 · 검수", isRepresentative: false, order: 3 }
 ];
 
 const DEFAULT_DUTY_ID = "m-ham";
@@ -104,6 +113,8 @@ export function initOffice(ctx) {
   function renderDuty() {
     const current = currentMember();
     const next = nextMember();
+    const holder = $("#duty-avatar");
+    if (holder) holder.innerHTML = current ? avatarMarkup(current, "lg") : "";
     $("#duty-name").textContent = current ? current.name : "—";
     $("#duty-handle").textContent = current ? current.handle || "" : "비서 멤버가 없습니다";
     $("#duty-next-name").textContent = next && secretaries().length > 1 ? next.name : next ? next.name : "—";
@@ -174,7 +185,6 @@ export function initOffice(ctx) {
       .slice()
       .sort((a, b) => (a.order || 0) - (b.order || 0))
       .map((m) => {
-        const initial = esc((m.name || "?").trim().charAt(0));
         const isDuty = current && current.id === m.id && !m.isRepresentative;
         const roleOptions = buildRoleOptions(m.role);
         const badges = [
@@ -184,7 +194,7 @@ export function initOffice(ctx) {
         return `
           <article class="desk${isDuty ? " is-duty" : ""}" data-id="${esc(m.id)}">
             <div class="desk-top">
-              <div class="avatar${m.isRepresentative ? " rep" : ""}">${initial}</div>
+              ${avatarMarkup(m)}
               <div class="desk-id">
                 <strong>${esc(m.name || "이름 없음")}</strong>
                 <span>${esc(m.handle || "핸들 미지정")}</span>
