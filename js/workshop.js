@@ -1,5 +1,12 @@
 // 작업실 — 문서 · 자료함
 import { $, esc, toast, fmtStamp, copyText } from "./util.js";
+import {
+  initAttachmentPicker,
+  attachmentBadgeMarkup,
+  imagePreviewMarkup,
+  downloadAttachment,
+  fmtSize
+} from "./attach.js";
 
 const STATUSES = ["요청", "작성중", "검수완료"];
 
@@ -7,9 +14,22 @@ const STATUSES = ["요청", "작성중", "검수완료"];
 const NEXT_STATUS = { 요청: "작성중", 작성중: "검수완료", 검수완료: "요청" };
 const NEXT_LABEL = { 요청: "작성중으로", 작성중: "검수완료로", 검수완료: "요청으로 되돌리기" };
 
+/** "12월 케파.xlsx" → "12월 케파" (제목을 비웠을 때 기본 제목) */
+function baseName(name) {
+  const text = String(name || "").trim() || "첨부파일";
+  const stripped = text.replace(/\.[^./\\]+$/, "").trim();
+  return stripped || text;
+}
+
 export function initWorkshop(ctx) {
   const { db, fs } = ctx;
-  const state = { items: [], filter: "all", editingId: null, openBody: new Set() };
+  const state = {
+    items: [],
+    filter: "all",
+    editingId: null,
+    originalAttachment: null,
+    openBody: new Set()
+  };
 
   const query = fs.query(fs.collection(db, "workshopItems"), fs.orderBy("createdAt", "desc"));
   let unsub = fs.onSnapshot(
@@ -48,17 +68,27 @@ export function initWorkshop(ctx) {
     renderList();
   });
 
+  // ── 첨부파일 (700KB 이하 · Firestore 문서에 Base64로 함께 저장) ──
+  const picker = initAttachmentPicker({
+    dropSel: "#item-drop",
+    inputSel: "#item-file",
+    previewSel: "#item-file-preview",
+    errorSel: "#item-file-error"
+  });
+
   // ── 새 작업 / 수정 폼 ───────────────────────────────────
   const form = $("#item-form");
 
   function openForm(item) {
     state.editingId = item ? item.id : null;
+    state.originalAttachment = (item && item.attachment) || null;
     $("#item-id").value = item ? item.id : "";
     $("#item-title").value = item ? item.title || "" : "";
     $("#item-body").value = item ? item.body || "" : "";
     $("#item-link").value = item ? item.link || "" : "";
     $("#item-status").value = item ? item.status || "요청" : "요청";
     fillOwnerOptions(item ? item.owner || "" : "");
+    picker.set(state.originalAttachment);
     form.hidden = false;
     $("#item-title").focus();
     form.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -66,7 +96,9 @@ export function initWorkshop(ctx) {
 
   function closeForm() {
     state.editingId = null;
+    state.originalAttachment = null;
     form.reset();
+    picker.reset();
     form.hidden = true;
   }
 
@@ -75,8 +107,15 @@ export function initWorkshop(ctx) {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const title = $("#item-title").value.trim();
-    if (!title) return;
+    const attachment = picker.get();
+    const titleInput = $("#item-title").value.trim();
+    // 파일만 올려도 등록되도록, 제목이 비면 파일명을 제목으로 씁니다.
+    const title = titleInput || (attachment ? baseName(attachment.name) : "");
+    if (!title) {
+      toast("제목을 입력하거나 파일을 첨부해 주세요.", "warn");
+      $("#item-title").focus();
+      return;
+    }
     const payload = {
       title,
       body: $("#item-body").value,
@@ -85,8 +124,14 @@ export function initWorkshop(ctx) {
       status: $("#item-status").value,
       updatedAt: fs.serverTimestamp()
     };
+    if (attachment) payload.attachment = attachment;
+
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
     try {
       if (state.editingId) {
+        // 기존 첨부를 지운 경우 필드 자체를 제거합니다.
+        if (!attachment && state.originalAttachment) payload.attachment = fs.deleteField();
         await fs.updateDoc(fs.doc(db, "workshopItems", state.editingId), payload);
         toast("작업을 수정했습니다.");
       } else {
@@ -99,6 +144,8 @@ export function initWorkshop(ctx) {
       closeForm();
     } catch (err) {
       ctx.reportError(err);
+    } finally {
+      if (submit) submit.disabled = false;
     }
   });
 
@@ -117,9 +164,12 @@ export function initWorkshop(ctx) {
         const status = item.status || "요청";
         const isOpen = state.openBody.has(item.id);
         const body = item.body || "";
+        const attachment = item.attachment && item.attachment.dataUrl ? item.attachment : null;
         const link = item.link
           ? `<a class="item-link" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer">${esc(item.link)}</a>`
           : "";
+        const canFold = !!(body || attachment);
+        const preview = isOpen ? imagePreviewMarkup(attachment) : "";
         return `
           <article class="item" data-id="${esc(item.id)}">
             <div class="item-head">
@@ -131,11 +181,13 @@ export function initWorkshop(ctx) {
               <span class="muted">· ${esc(fmtStamp(item.updatedAt || item.createdAt))}</span>
             </div>
             ${body ? `<p class="item-body${isOpen ? " is-open" : ""}">${esc(body)}</p>` : ""}
+            ${attachment ? attachmentBadgeMarkup(attachment, item.id, "data-dl") : ""}
+            ${preview}
             ${link}
             <div class="item-actions">
               <button class="btn small" data-copy="${esc(item.id)}">복사</button>
               <button class="btn small" data-next="${esc(item.id)}">${NEXT_LABEL[status] || "상태 전환"}</button>
-              ${body ? `<button class="btn ghost small" data-fold="${esc(item.id)}">${isOpen ? "접기" : "펼치기"}</button>` : ""}
+              ${canFold ? `<button class="btn ghost small" data-fold="${esc(item.id)}">${isOpen ? "접기" : "펼치기"}</button>` : ""}
               <button class="btn ghost small" data-edit="${esc(item.id)}">수정</button>
               <button class="btn ghost small" data-del="${esc(item.id)}">삭제</button>
             </div>
@@ -148,19 +200,30 @@ export function initWorkshop(ctx) {
   $("#workshop-list").addEventListener("click", async (event) => {
     const button = event.target.closest("button");
     if (!button) return;
+
+    if (button.dataset.dl) {
+      const target = state.items.find((i) => i.id === button.dataset.dl);
+      if (target) downloadAttachment(target.attachment);
+      return;
+    }
+
     const id =
       button.dataset.copy || button.dataset.next || button.dataset.fold || button.dataset.edit || button.dataset.del;
     const item = state.items.find((i) => i.id === id);
     if (!item) return;
 
     if (button.dataset.copy) {
-      const text = [
+      const lines = [
         item.title || "",
         `담당: ${item.owner || "미지정"} / 상태: ${item.status || "요청"}`,
-        "",
-        item.body || "",
-        item.link ? `\n링크: ${item.link}` : ""
-      ].join("\n").trim();
+        ""
+      ];
+      if (item.body) lines.push(item.body);
+      if (item.attachment && item.attachment.name) {
+        lines.push(`첨부: ${item.attachment.name} (${fmtSize(item.attachment.size)})`);
+      }
+      if (item.link) lines.push(`링크: ${item.link}`);
+      const text = lines.join("\n").trim();
       const ok = await copyText(text);
       toast(ok ? "작업 내용을 복사했습니다." : "복사에 실패했습니다. 본문을 직접 선택해 주세요.", ok ? "" : "warn");
       return;

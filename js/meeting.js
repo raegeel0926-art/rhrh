@@ -1,9 +1,23 @@
 // 회의실 — @멘션 업무 지시와 대화 목록
 import { $, esc, toast, fmtStamp, avatarMarkup } from "./util.js";
+import {
+  initAttachmentPicker,
+  attachmentBadgeMarkup,
+  imagePreviewMarkup,
+  downloadAttachment
+} from "./attach.js";
 
 export function initMeeting(ctx) {
   const { db, fs } = ctx;
   const state = { messages: [], filter: "all", targetId: "auto" };
+
+  // ── 첨부파일 (700KB 이하 · Firestore 문서에 Base64로 함께 저장) ──
+  const picker = initAttachmentPicker({
+    dropSel: "#meeting-drop",
+    inputSel: "#meeting-file",
+    previewSel: "#meeting-file-preview",
+    errorSel: "#meeting-file-error"
+  });
 
   const query = fs.query(
     fs.collection(db, "meetingMessages"),
@@ -100,7 +114,9 @@ export function initMeeting(ctx) {
     event.preventDefault();
     const input = $("#meeting-input");
     const text = input.value.trim();
-    if (!text) {
+    const attachment = picker.get();
+    // 파일만 첨부해서 보내도 됩니다.
+    if (!text && !attachment) {
       input.focus();
       return;
     }
@@ -124,20 +140,24 @@ export function initMeeting(ctx) {
       }
     }
 
+    const payload = {
+      text: text || (attachment ? `📎 ${attachment.name}` : ""),
+      targetId: targetId === "all" ? "all" : targetId,
+      targetName: targetId === "all" ? "전체" : nameOf(targetId),
+      status: "대기",
+      autoAssigned,
+      authorEmail: ctx.user.email || "",
+      authorName: ctx.members.find((m) => m.isRepresentative)?.name || (ctx.user.email || "직원"),
+      createdAt: fs.serverTimestamp()
+    };
+    if (attachment) payload.attachment = attachment;
+
     const submit = event.target.querySelector('button[type="submit"]');
     submit.disabled = true;
     try {
-      await fs.addDoc(fs.collection(db, "meetingMessages"), {
-        text,
-        targetId: targetId === "all" ? "all" : targetId,
-        targetName: targetId === "all" ? "전체" : nameOf(targetId),
-        status: "대기",
-        autoAssigned,
-        authorEmail: ctx.user.email || "",
-        authorName: ctx.members.find((m) => m.isRepresentative)?.name || (ctx.user.email || "직원"),
-        createdAt: fs.serverTimestamp()
-      });
+      await fs.addDoc(fs.collection(db, "meetingMessages"), payload);
       input.value = "";
+      picker.reset();
       state.targetId = "auto";
       renderMentionBar();
       scrollToBottom();
@@ -176,6 +196,7 @@ export function initMeeting(ctx) {
         const target = m.targetName || (m.targetId === "all" ? "전체" : nameOf(m.targetId) || "전체");
         const targetMember = ctx.members.find((mm) => mm.id === m.targetId);
         const next = done ? "대기" : "완료";
+        const attachment = m.attachment && m.attachment.dataUrl ? m.attachment : null;
         return `
           <li class="msg${done ? " is-done" : ""}" data-id="${esc(m.id)}">
             <div class="msg-head">
@@ -185,7 +206,9 @@ export function initMeeting(ctx) {
               <span class="status ${esc(m.status || "대기")}">${esc(m.status || "대기")}</span>
               <span class="msg-meta">${esc(m.authorName || m.authorEmail || "")} · ${esc(fmtStamp(m.createdAt))}</span>
             </div>
-            <p class="msg-body">${esc(m.text)}</p>
+            ${m.text ? `<p class="msg-body">${esc(m.text)}</p>` : ""}
+            ${attachment ? attachmentBadgeMarkup(attachment, m.id, "data-dl-msg") : ""}
+            ${attachment ? imagePreviewMarkup(attachment) : ""}
             <div class="msg-actions">
               <button class="btn small" data-toggle="${esc(m.id)}" data-next="${next}">${next === "완료" ? "완료로 표시" : "대기로 되돌리기"}</button>
               <button class="btn ghost small" data-del="${esc(m.id)}">삭제</button>
@@ -196,6 +219,12 @@ export function initMeeting(ctx) {
   }
 
   $("#meeting-list").addEventListener("click", async (event) => {
+    const dl = event.target.closest("[data-dl-msg]");
+    if (dl) {
+      const target = state.messages.find((m) => m.id === dl.dataset.dlMsg);
+      if (target) downloadAttachment(target.attachment);
+      return;
+    }
     const toggle = event.target.closest("[data-toggle]");
     if (toggle) {
       try {

@@ -157,6 +157,17 @@
         <div class="mention-bar" id="mention-bar"></div>
         <form class="composer" id="meeting-form">
           <textarea id="meeting-input" rows="3" placeholder="@햄꼬봉 이번 주 라인 케파 자료 정리해줘"></textarea>
+          <div class="composer-file">
+            <div class="drop-zone compact" id="meeting-drop">
+              <label class="file-pick btn small">
+                <input type="file" id="meeting-file" aria-label="파일 첨부" />
+                <span>📎 파일 첨부</span>
+              </label>
+              <span class="drop-hint">700KB 이하 · 엑셀/PDF/이미지 · 이 영역에 끌어다 놓아도 됩니다</span>
+            </div>
+            <p class="file-error" id="meeting-file-error" hidden></p>
+            <div class="file-preview" id="meeting-file-preview" hidden></div>
+          </div>
           <div class="composer-foot">
             <span class="muted small" id="meeting-target-hint">대상: 전체</span>
             <button class="btn primary" type="submit">지시 보내기</button>
@@ -190,7 +201,7 @@
 
         <form class="item-form" id="item-form" hidden>
           <input type="hidden" id="item-id" />
-          <label class="field"><span>제목</span><input type="text" id="item-title" required placeholder="예: 12월 라인 케파 산출 초안" /></label>
+          <label class="field"><span>제목</span><input type="text" id="item-title" placeholder="예: 12월 라인 케파 산출 초안 (비우면 파일명)" /></label>
           <div class="grid-2">
             <label class="field"><span>담당자</span><select id="item-owner"></select></label>
             <label class="field"><span>상태</span>
@@ -202,6 +213,18 @@
             </label>
           </div>
           <label class="field"><span>본문 (분석 결과 · 초안)</span><textarea id="item-body" rows="6" placeholder="여기에 내용을 붙여넣으세요."></textarea></label>
+          <div class="field">
+            <span>첨부파일 <small class="muted">(700KB 이하 · 엑셀/PDF/이미지/문서 · 파일만 올려도 등록됩니다)</small></span>
+            <div class="drop-zone" id="item-drop">
+              <label class="file-pick btn small">
+                <input type="file" id="item-file" aria-label="파일 첨부" />
+                <span>📎 파일 선택</span>
+              </label>
+              <span class="drop-hint">또는 이 영역에 파일을 끌어다 놓으세요</span>
+            </div>
+            <p class="file-error" id="item-file-error" hidden></p>
+            <div class="file-preview" id="item-file-preview" hidden></div>
+          </div>
           <label class="field"><span>참고 링크</span><input type="url" id="item-link" placeholder="https://" /></label>
           <div class="form-foot">
             <button type="submit" class="btn primary small">저장</button>
