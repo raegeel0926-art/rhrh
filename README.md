@@ -6,7 +6,8 @@
 > ⚠ **이 저장소는 공개(public)입니다.** 회사 실제 데이터, 문서 내용, 명단, 거래처 정보는
 > 코드나 설정 파일에 절대 넣지 마세요. 저장소에는 "빈 틀 + 로그인 화면"만 있어야 합니다.
 
-- 배포 주소: `https://raegeel0926-art.github.io/pickle-office/`
+- 배포 주소: `https://raegeel0926-art.github.io/rhrh/`
+  (저장소 이름을 `pickle-office`로 바꾸면 `https://raegeel0926-art.github.io/pickle-office/` 로 바뀌고, 옛 주소는 리다이렉트됩니다)
 - 로그인 없이는 어떤 업무 데이터도 화면에 나타나지 않습니다.
 
 ---
@@ -92,13 +93,14 @@ function allowedEmails() {
 ### ⑦ GitHub Pages
 `main` 브랜치 루트를 그대로 배포합니다. (빌드 과정 없음)
 
-- 저장소 → **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`**
+- 저장소 → **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)` → Save**
 - 또는 CLI:
   ```bash
-  gh api -X POST repos/raegeel0926-art/pickle-office/pages \
+  gh api -X POST repos/raegeel0926-art/rhrh/pages \
     -f "source[branch]=main" -f "source[path]=/"
   ```
-- 1~2분 뒤 <https://raegeel0926-art.github.io/pickle-office/> 접속
+- 1~2분 뒤 <https://raegeel0926-art.github.io/rhrh/> 접속
+- 이후 `main`에 push할 때마다 자동으로 다시 배포됩니다.
 
 ## 3. 사용 흐름
 
