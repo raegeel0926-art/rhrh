@@ -5,7 +5,8 @@ import {
   attachmentBadgeMarkup,
   imagePreviewMarkup,
   downloadAttachment,
-  fmtSize
+  fmtSize,
+  baseName
 } from "./attach.js";
 
 const STATUSES = ["요청", "작성중", "검수완료"];
@@ -13,13 +14,6 @@ const STATUSES = ["요청", "작성중", "검수완료"];
 // 다음 상태 전환 (마지막에서 처음으로 순환)
 const NEXT_STATUS = { 요청: "작성중", 작성중: "검수완료", 검수완료: "요청" };
 const NEXT_LABEL = { 요청: "작성중으로", 작성중: "검수완료로", 검수완료: "요청으로 되돌리기" };
-
-/** "12월 케파.xlsx" → "12월 케파" (제목을 비웠을 때 기본 제목) */
-function baseName(name) {
-  const text = String(name || "").trim() || "첨부파일";
-  const stripped = text.replace(/\.[^./\\]+$/, "").trim();
-  return stripped || text;
-}
 
 export function initWorkshop(ctx) {
   const { db, fs } = ctx;

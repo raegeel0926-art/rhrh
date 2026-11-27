@@ -1,17 +1,22 @@
-// 회의실 — @멘션 업무 지시와 대화 목록
-import { $, esc, toast, fmtStamp, avatarMarkup } from "./util.js";
+// 회의실 — @멘션 업무 지시 + 지시별 답변/작업물 스레드
+import { $, esc, toast, fmtStamp, avatarMarkup, copyText } from "./util.js";
 import {
   initAttachmentPicker,
   attachmentBadgeMarkup,
   imagePreviewMarkup,
-  downloadAttachment
+  downloadAttachment,
+  fmtSize,
+  baseName
 } from "./attach.js";
+
+// Firestore 문서 한도(1MB)에서 여유를 둔 상한
+const DOC_BUDGET = 900000;
 
 export function initMeeting(ctx) {
   const { db, fs } = ctx;
-  const state = { messages: [], filter: "all", targetId: "auto" };
+  const state = { messages: [], filter: "all", targetId: "auto", replyFor: null };
 
-  // ── 첨부파일 (700KB 이하 · Firestore 문서에 Base64로 함께 저장) ──
+  // ── 지시 작성 첨부파일 (700KB 이하 · Firestore 문서에 Base64로 저장) ──
   const picker = initAttachmentPicker({
     dropSel: "#meeting-drop",
     inputSel: "#meeting-file",
@@ -43,6 +48,32 @@ export function initMeeting(ctx) {
     return ctx.members
       .filter((m) => !m.isRepresentative)
       .sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
+  function authorName() {
+    return (
+      ctx.members.find((m) => m.isRepresentative)?.name ||
+      ctx.user.displayName ||
+      ctx.user.email ||
+      "직원"
+    );
+  }
+
+  function repliesOf(msg) {
+    return msg && Array.isArray(msg.replies) ? msg.replies : [];
+  }
+
+  function replyById(msg, replyId) {
+    return repliesOf(msg).find((r) => r.id === replyId) || null;
+  }
+
+  /** "지시: ..." 머리말용 짧은 문장 */
+  function shortText(text, max = 42) {
+    const line = String(text || "")
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l) || "";
+    return line.length > max ? line.slice(0, max) + "…" : line;
   }
 
   // 대기 중인 지시가 가장 적은 비서에게 알아서 배정합니다.
@@ -146,8 +177,9 @@ export function initMeeting(ctx) {
       targetName: targetId === "all" ? "전체" : nameOf(targetId),
       status: "대기",
       autoAssigned,
+      replies: [],
       authorEmail: ctx.user.email || "",
-      authorName: ctx.members.find((m) => m.isRepresentative)?.name || (ctx.user.email || "직원"),
+      authorName: authorName(),
       createdAt: fs.serverTimestamp()
     };
     if (attachment) payload.attachment = attachment;
@@ -166,6 +198,187 @@ export function initMeeting(ctx) {
     } finally {
       submit.disabled = false;
       input.focus();
+    }
+  });
+
+  // ── 답변/작업물 작성 폼 (지시 카드 아래로 옮겨 다니며 재사용) ──
+  const replyForm = document.createElement("form");
+  replyForm.className = "reply-form";
+  replyForm.noValidate = true;
+  replyForm.hidden = true;
+  replyForm.innerHTML = `
+    <p class="reply-form-for"><span class="muted small" data-reply-target>지시</span></p>
+    <textarea rows="3" placeholder="답변·작업물 내용을 적으세요. (파일만 첨부해도 등록됩니다)"></textarea>
+    <div class="drop-zone compact">
+      <label class="file-pick btn small">
+        <input type="file" aria-label="답변 파일 첨부" />
+        <span>📎 파일 첨부</span>
+      </label>
+      <span class="drop-hint">700KB 이하 · 엑셀/PDF/이미지 · 이 영역에 끌어다 놓아도 됩니다</span>
+    </div>
+    <p class="file-error" hidden></p>
+    <div class="file-preview" hidden></div>
+    <div class="reply-form-foot">
+      <label class="check"><input type="checkbox" data-archive /> 작업실에도 보관</label>
+      <div class="form-foot">
+        <button type="submit" class="btn primary small">답변 등록</button>
+        <button type="button" class="btn ghost small" data-reply-cancel>취소</button>
+      </div>
+    </div>`;
+
+  const replyPicker = initAttachmentPicker({
+    zone: replyForm.querySelector(".drop-zone"),
+    input: replyForm.querySelector('input[type="file"]'),
+    preview: replyForm.querySelector(".file-preview"),
+    error: replyForm.querySelector(".file-error")
+  });
+
+  // <ul class="replies"> 안에는 li만 들어가도록 감싸는 자리
+  const replySlot = document.createElement("li");
+  replySlot.className = "reply-slot";
+  replySlot.hidden = true;
+  replySlot.appendChild(replyForm);
+
+  const replyTextEl = replyForm.querySelector("textarea");
+  const replyArchiveEl = replyForm.querySelector("[data-archive]");
+  const replyTargetEl = replyForm.querySelector("[data-reply-target]");
+
+  function placeReplyForm(focus) {
+    const list = $("#meeting-list");
+    if (!state.replyFor) {
+      if (replySlot.parentNode) replySlot.parentNode.removeChild(replySlot);
+      replySlot.hidden = true;
+      return;
+    }
+    const card = list.querySelector(`li.msg[data-id="${state.replyFor}"]`);
+    const holder = card ? card.querySelector(".replies") : null;
+    if (!holder) {
+      // 필터로 가려진 동안에는 작성 중인 내용을 잃지 않도록 그대로 보관합니다.
+      if (replySlot.parentNode) replySlot.parentNode.removeChild(replySlot);
+      replySlot.hidden = true;
+      return;
+    }
+    if (replySlot.parentNode !== holder) holder.appendChild(replySlot);
+    const msg = state.messages.find((m) => m.id === state.replyFor);
+    replyTargetEl.textContent = msg ? `지시: ${shortText(msg.text) || "(" + (msg.targetName || "전체") + ")"}` : "지시";
+    replySlot.hidden = false;
+    replyForm.hidden = false;
+    if (focus) replyTextEl.focus();
+  }
+
+  function openReply(msgId) {
+    if (state.replyFor === msgId) {
+      closeReply();
+      return;
+    }
+    state.replyFor = msgId;
+    renderList();
+    placeReplyForm(true);
+    replyForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function closeReply() {
+    state.replyFor = null;
+    replyTextEl.value = "";
+    replyArchiveEl.checked = false;
+    replyPicker.reset();
+    if (replySlot.parentNode) replySlot.parentNode.removeChild(replySlot);
+    replySlot.hidden = true;
+    renderList();
+  }
+
+  replyForm.querySelector("[data-reply-cancel]").addEventListener("click", closeReply);
+
+  function ownerNameFor(by) {
+    return ctx.members.some((m) => m.name === by) ? by : "";
+  }
+
+  // 답변을 작업실 문서로도 보관합니다.
+  async function archiveReplyToWorkshop(msg, reply) {
+    const hasFile = reply.attachment && reply.attachment.dataUrl;
+    if (!reply.text && !hasFile) return false;
+    const firstLine = shortText(reply.text, 60);
+    const title = firstLine || baseName(reply.attachment.name);
+    const payload = {
+      title: `[회의실] ${title}`,
+      body: reply.text || "",
+      link: "",
+      owner: ownerNameFor(reply.by),
+      status: "검수완료",
+      source: { type: "meeting", messageId: msg.id, replyId: reply.id },
+      createdAt: fs.serverTimestamp(),
+      updatedAt: fs.serverTimestamp()
+    };
+    if (hasFile) payload.attachment = reply.attachment;
+    await fs.addDoc(fs.collection(db, "workshopItems"), payload);
+    return true;
+  }
+
+  replyForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const msgId = state.replyFor;
+    const msg = state.messages.find((m) => m.id === msgId);
+    if (!msg) {
+      closeReply();
+      return;
+    }
+    const text = replyTextEl.value.trim();
+    const attachment = replyPicker.get();
+    if (!text && !attachment) {
+      toast("답변 내용이나 파일을 넣어 주세요.", "warn");
+      replyTextEl.focus();
+      return;
+    }
+
+    const reply = {
+      id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      text,
+      attachment: attachment || null,
+      by: authorName(),
+      email: ctx.user.email || "",
+      at: Date.now(),
+      archivedAt: null
+    };
+    const replies = repliesOf(msg).concat([reply]);
+    const estimate = JSON.stringify({
+      text: msg.text || "",
+      attachment: msg.attachment || null,
+      replies
+    }).length;
+    if (estimate > DOC_BUDGET) {
+      toast("이 지시 문서에 담을 수 있는 용량을 넘었습니다. 새 지시로 파일을 보내 주세요.", "warn");
+      return;
+    }
+
+    const submit = replyForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await fs.updateDoc(fs.doc(db, "meetingMessages", msgId), {
+        replies,
+        updatedAt: fs.serverTimestamp()
+      });
+
+      let archived = false;
+      if (replyArchiveEl.checked) {
+        archived = await archiveReplyToWorkshop(msg, reply);
+        if (archived) {
+          const marked = replies.map((r) =>
+            r.id === reply.id ? { ...r, archivedAt: Date.now() } : r
+          );
+          await fs.updateDoc(fs.doc(db, "meetingMessages", msgId), { replies: marked });
+        }
+      }
+
+      replyTextEl.value = "";
+      replyArchiveEl.checked = false;
+      replyPicker.reset();
+      state.replyFor = null;
+      renderList();
+      toast(archived ? "답변을 등록하고 작업실에도 보관했습니다." : "답변을 등록했습니다.");
+    } catch (err) {
+      ctx.reportError(err);
+    } finally {
+      submit.disabled = false;
     }
   });
 
@@ -197,6 +410,8 @@ export function initMeeting(ctx) {
         const targetMember = ctx.members.find((mm) => mm.id === m.targetId);
         const next = done ? "대기" : "완료";
         const attachment = m.attachment && m.attachment.dataUrl ? m.attachment : null;
+        const replies = repliesOf(m);
+        const isWriting = state.replyFor === m.id;
         return `
           <li class="msg${done ? " is-done" : ""}" data-id="${esc(m.id)}">
             <div class="msg-head">
@@ -204,6 +419,7 @@ export function initMeeting(ctx) {
               <span class="msg-target">@${esc(target)}</span>
               ${m.autoAssigned ? '<span class="badge auto">자동</span>' : ""}
               <span class="status ${esc(m.status || "대기")}">${esc(m.status || "대기")}</span>
+              ${replies.length ? `<span class="badge reply-count">답변 ${replies.length}</span>` : ""}
               <span class="msg-meta">${esc(m.authorName || m.authorEmail || "")} · ${esc(fmtStamp(m.createdAt))}</span>
             </div>
             ${m.text ? `<p class="msg-body">${esc(m.text)}</p>` : ""}
@@ -211,20 +427,131 @@ export function initMeeting(ctx) {
             ${attachment ? imagePreviewMarkup(attachment) : ""}
             <div class="msg-actions">
               <button class="btn small" data-toggle="${esc(m.id)}" data-next="${next}">${next === "완료" ? "완료로 표시" : "대기로 되돌리기"}</button>
+              <button class="btn small${isWriting ? " is-on" : ""}" data-reply-toggle="${esc(m.id)}">${isWriting ? "답변 닫기" : "＋ 답변/작업물 등록"}</button>
               <button class="btn ghost small" data-del="${esc(m.id)}">삭제</button>
             </div>
+            <ul class="replies${replies.length || isWriting ? "" : " is-empty"}" data-replies="${esc(m.id)}">${replies.map((r) => replyMarkup(m, r)).join("")}</ul>
           </li>`;
       })
       .join("");
+    placeReplyForm(false);
   }
 
+  // 지시 아래 들여쓰여 붙는 답변 카드
+  function replyMarkup(msg, reply) {
+    const attachment = reply.attachment && reply.attachment.dataUrl ? reply.attachment : null;
+    const pair = `${msg.id}|${reply.id}`;
+    return `
+      <li class="reply" data-reply-id="${esc(reply.id)}">
+        <div class="reply-head">
+          <span class="reply-by">↳ ${esc(reply.by || "비서")}</span>
+          <span class="reply-tag">답변</span>
+          ${reply.archivedAt ? '<span class="reply-tag archived">작업실 보관</span>' : ""}
+          <span class="reply-meta">${esc(fmtStamp(reply.at))}</span>
+        </div>
+        ${reply.text ? `<p class="reply-body">${esc(reply.text)}</p>` : ""}
+        ${attachment ? attachmentBadgeMarkup(attachment, pair, "data-dl-reply") : ""}
+        ${attachment ? imagePreviewMarkup(attachment) : ""}
+        <div class="reply-actions">
+          <button class="btn small" data-copy-reply="${esc(pair)}">복사</button>
+          ${
+            reply.archivedAt
+              ? ""
+              : `<button class="btn ghost small" data-archive-reply="${esc(pair)}">작업실에도 보관</button>`
+          }
+          <button class="btn ghost small" data-del-reply="${esc(pair)}">삭제</button>
+        </div>
+      </li>`;
+  }
+
+  function pairOf(value) {
+    const [msgId, replyId] = String(value || "").split("|");
+    return { msgId, replyId };
+  }
+
+  // ── 카드 동작 ───────────────────────────────────────────
   $("#meeting-list").addEventListener("click", async (event) => {
-    const dl = event.target.closest("[data-dl-msg]");
-    if (dl) {
-      const target = state.messages.find((m) => m.id === dl.dataset.dlMsg);
-      if (target) downloadAttachment(target.attachment);
+    const button = event.target.closest("button");
+    if (!button) return;
+
+    if (button.dataset.dlMsg) {
+      const msg = state.messages.find((m) => m.id === button.dataset.dlMsg);
+      if (msg) downloadAttachment(msg.attachment);
       return;
     }
+
+    if (button.dataset.replyToggle) {
+      openReply(button.dataset.replyToggle);
+      return;
+    }
+
+    if (button.dataset.dlReply) {
+      const { msgId, replyId } = pairOf(button.dataset.dlReply);
+      const msg = state.messages.find((m) => m.id === msgId);
+      const reply = msg ? replyById(msg, replyId) : null;
+      if (reply) downloadAttachment(reply.attachment);
+      return;
+    }
+
+    if (button.dataset.copyReply) {
+      const { msgId, replyId } = pairOf(button.dataset.copyReply);
+      const msg = state.messages.find((m) => m.id === msgId);
+      const reply = msg ? replyById(msg, replyId) : null;
+      if (!msg || !reply) return;
+      const lines = [];
+      if (msg.text) lines.push(`지시: ${msg.text}`);
+      lines.push("");
+      if (reply.text) lines.push(reply.text);
+      if (reply.attachment && reply.attachment.name) {
+        lines.push(`첨부: ${reply.attachment.name} (${fmtSize(reply.attachment.size)})`);
+      }
+      lines.push("", `— ${reply.by || "비서"} · ${fmtStamp(reply.at) || ""}`);
+      const ok = await copyText(lines.join("\n").trim());
+      toast(ok ? "답변을 복사했습니다." : "복사에 실패했습니다. 내용을 직접 선택해 주세요.", ok ? "" : "warn");
+      return;
+    }
+
+    if (button.dataset.archiveReply) {
+      const { msgId, replyId } = pairOf(button.dataset.archiveReply);
+      const msg = state.messages.find((m) => m.id === msgId);
+      const reply = msg ? replyById(msg, replyId) : null;
+      if (!msg || !reply) return;
+      button.disabled = true;
+      try {
+        const ok = await archiveReplyToWorkshop(msg, reply);
+        if (!ok) return;
+        const marked = repliesOf(msg).map((r) =>
+          r.id === reply.id ? { ...r, archivedAt: Date.now() } : r
+        );
+        await fs.updateDoc(fs.doc(db, "meetingMessages", msg.id), { replies: marked });
+        toast("작업실에도 보관했습니다.");
+      } catch (err) {
+        ctx.reportError(err);
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+
+    if (button.dataset.delReply) {
+      const { msgId, replyId } = pairOf(button.dataset.delReply);
+      const msg = state.messages.find((m) => m.id === msgId);
+      const reply = msg ? replyById(msg, replyId) : null;
+      if (!msg || !reply) return;
+      if (!window.confirm("이 답변을 삭제할까요? 되돌릴 수 없습니다.")) return;
+      try {
+        const left = repliesOf(msg).filter((r) => r.id !== reply.id);
+        await fs.updateDoc(fs.doc(db, "meetingMessages", msg.id), {
+          replies: left,
+          updatedAt: fs.serverTimestamp()
+        });
+        toast("답변을 삭제했습니다.");
+      } catch (err) {
+        ctx.reportError(err);
+      }
+      return;
+    }
+
     const toggle = event.target.closest("[data-toggle]");
     if (toggle) {
       try {
@@ -237,9 +564,10 @@ export function initMeeting(ctx) {
       }
       return;
     }
+
     const del = event.target.closest("[data-del]");
     if (del) {
-      if (!window.confirm("이 지시를 삭제할까요?")) return;
+      if (!window.confirm("이 지시를 삭제할까요? 달린 답변도 함께 사라집니다.")) return;
       try {
         await fs.deleteDoc(fs.doc(db, "meetingMessages", del.dataset.del));
         toast("삭제했습니다.");
@@ -264,5 +592,6 @@ export function initMeeting(ctx) {
 
   return function dispose() {
     unsub();
+    if (replySlot.parentNode) replySlot.parentNode.removeChild(replySlot);
   };
 }

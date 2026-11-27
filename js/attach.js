@@ -9,6 +9,13 @@ export const ATTACHMENT_LIMIT_MESSAGE =
 
 const TOO_LARGE = "attachment-too-large";
 
+/** "12월 케파.xlsx" → "12월 케파" (제목을 비웠을 때 기본 제목으로 씁니다) */
+export function baseName(name) {
+  const text = String(name || "").trim() || "첨부파일";
+  const stripped = text.replace(/\.[^./\\]+$/, "").trim();
+  return stripped || text;
+}
+
 /** 1234 → "1.2KB", 716800 → "700KB" */
 export function fmtSize(bytes) {
   const n = Number(bytes) || 0;
@@ -131,10 +138,10 @@ export function imagePreviewMarkup(att) {
  * 반환값: { get, set, clear, reset }
  */
 export function initAttachmentPicker(opts = {}) {
-  const zone = opts.dropSel ? $(opts.dropSel) : null;
-  const input = opts.inputSel ? $(opts.inputSel) : null;
-  const preview = opts.previewSel ? $(opts.previewSel) : null;
-  const errorBox = opts.errorSel ? $(opts.errorSel) : null;
+  const zone = opts.zone || (opts.dropSel ? $(opts.dropSel) : null);
+  const input = opts.input || (opts.inputSel ? $(opts.inputSel) : null);
+  const preview = opts.preview || (opts.previewSel ? $(opts.previewSel) : null);
+  const errorBox = opts.error || (opts.errorSel ? $(opts.errorSel) : null);
   const holder = { attachment: null };
   const api = {
     get: () => holder.attachment,
