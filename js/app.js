@@ -2451,18 +2451,10 @@ function googleSignIn() {
   var provider = new fb.authApi.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
 
-  /* 아이폰 홈화면 앱·iOS는 팝업보다 같은 창 이동이 안정적 */
-  if (isStandalone() || isIos()) {
-    fb.authApi.signInWithRedirect(fb.auth, provider).catch(function (err) {
-      gateError(authMessage(err));
-    });
-    return;
-  }
-
+  /* iOS Safari/PWA는 ITP 때문에 cross-site redirect가 막히는 경우가 많아 팝업을 먼저 시도한다 */
   fb.authApi.signInWithPopup(fb.auth, provider).catch(function (err) {
     var code = String((err && err.code) || '');
-    if (code.indexOf('popup-blocked') >= 0 || code.indexOf('operation-not-supported-in-this-environment') >= 0
-      || code.indexOf('cancelled-popup-request') >= 0 || code.indexOf('popup-closed-by-user') >= 0) {
+    if (code.indexOf('popup-blocked') >= 0 || code.indexOf('operation-not-supported-in-this-environment') >= 0) {
       fb.authApi.signInWithRedirect(fb.auth, provider).catch(function (err2) {
         gateError(authMessage(err2));
       });
