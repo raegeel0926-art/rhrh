@@ -65,8 +65,9 @@ var QUOTA_PRESETS = [
 var QUOTA_PLANS = ['무료 플랜', '유료 플랜', '알 수 없음'];
 var ASSIGN_ALL = '모두';
 
-/* 사용자가 정한 릴레이 당번 기준: 앞 비서의 잔량이 20% 남을 때까지 당번 유지 */
-var DUTY_MIN_PERCENT = 20;
+/* 사용자가 정한 합동 비서실 릴레이 당번 기준: 래희2부터 일하고 잔량 10% 남으면 래희3으로 교대 */
+var DUTY_MIN_PERCENT = 10;
+var DUTY_ORDER = ['laehui22', 'laehui39'];
 
 /* 회의실 지시 상태 — 5분 감시(check.sh)가 '대기'와 새 답변만 챙긴다 */
 var INSTRUCTION_STATUS = '대기';
@@ -77,7 +78,7 @@ var ALLOWED_EMAIL = 'raegeel0926@gmail.com';
 var ATTACH_LIMIT = 700 * 1024;          /* 파일 하나 700KB 이하 */
 var ATTACH_MAX = 3;                      /* 메시지당 최대 3개 */
 var DOC_BUDGET = 900000;                 /* Firestore 1MB 문서 한도 아래로 */
-var BUILD_VERSION = '4.0.1';
+var BUILD_VERSION = '4.0.3';
 
 var LS = {
   tab: 'pickle.tab.v4',
@@ -1497,16 +1498,16 @@ function effectiveQuota(memberId) {
   };
 }
 
-/* 릴레이 당번 — 앞 비서의 잔량이 20% 남을 때까지 당번을 이어 간다 */
+/* 합동 비서실 릴레이 당번 — 평소 래희2부터 일하고, 잔량 10% 이하로 남으면 래희3으로 교대 (햄꼬봉은 피클 앱 톡 전담) */
 function currentDutyId() {
   var best = null;
-  for (var i = 0; i < MEMBERS.length; i++) {
-    var m = MEMBERS[i];
-    var pct = effectiveQuota(m.id).percent;
-    if (pct > DUTY_MIN_PERCENT) return m.id;
-    if (!best || pct > best.percent) best = { id: m.id, percent: pct };
+  for (var i = 0; i < DUTY_ORDER.length; i++) {
+    var id = DUTY_ORDER[i];
+    var pct = effectiveQuota(id).percent;
+    if (pct > DUTY_MIN_PERCENT) return id;
+    if (!best || pct > best.percent) best = { id: id, percent: pct };
   }
-  return best ? best.id : MEMBERS[0].id;
+  return best ? best.id : DUTY_ORDER[0];
 }
 
 function renderQuota() {
