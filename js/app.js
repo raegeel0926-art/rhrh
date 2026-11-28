@@ -77,7 +77,7 @@ var ALLOWED_EMAIL = 'raegeel0926@gmail.com';
 var ATTACH_LIMIT = 700 * 1024;          /* 파일 하나 700KB 이하 */
 var ATTACH_MAX = 3;                      /* 메시지당 최대 3개 */
 var DOC_BUDGET = 900000;                 /* Firestore 1MB 문서 한도 아래로 */
-var BUILD_VERSION = '4.0.0';
+var BUILD_VERSION = '4.0.1';
 
 var LS = {
   tab: 'pickle.tab.v4',
