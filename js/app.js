@@ -1287,9 +1287,10 @@ function renderChat() {
     }
 
     var it = identityById(m.sender);
-    var mine = (m.sender === CAPTAIN.id);
-    var isPinned = (pinnedId === m.id);
     var inst = isInstruction(m);
+    /* 업무 지시는 카드처럼 왼쪽에 두어 답변 스레드가 바로 아래에 붙게 한다 */
+    var mine = (m.sender === CAPTAIN.id) && !inst;
+    var isPinned = (pinnedId === m.id);
     var done = m.status === INSTRUCTION_DONE;
     var badge;
     if (!it) {
