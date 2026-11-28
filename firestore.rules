@@ -13,7 +13,7 @@ service cloud.firestore {
 
     // ── 감시 전용 계정(읽기 전용) ───────────────────────────
     // pickle-watch@rhrh.local : 회의실 지시(meetingMessages)만 읽기.
-    // 쓰기와 다른 컬렉션(members, office, workshopItems, calendarEvents 등)
+    // 쓰기와 다른 컬렉션(officeState, workshopItems, officeNotes 등)
     // 접근은 모두 거부됩니다. 5분 주기 감시 스크립트가 쓰는 계정입니다.
     match /meetingMessages/{messageId} {
       allow read: if request.auth != null
